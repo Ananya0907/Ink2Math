@@ -1,0 +1,54 @@
+# NeuralLaTeX Configuration
+
+data:
+  # Paths
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  vocab_path: "utils/vocab.json"
+  
+  # Image parameters
+  img_height: 64
+  img_width: 256
+  img_channels: 1
+  
+  # Sequence parameters
+  max_seq_len: 128
+  
+  # Data loading
+  batch_size: 32
+  num_workers: 0 # 0 is safer for local windows execution
+
+model:
+  # CNN Encoder configuration
+  # Out channels for the CNN layers: input is 1 ch (grayscale)
+  encoder_channels: [64, 128, 256, 512]
+  
+  # Positional encoding
+  pos_enc_dim: 512
+  
+  # Decoder RNN configuration
+  emb_dim: 256
+  hidden_dim: 512
+  
+  # Attention dimension
+  attention_dim: 256
+  
+  # Regularization
+  dropout: 0.2
+
+training:
+  # Optimization
+  learning_rate: 0.0003
+  weight_decay: 0.0001
+  epochs: 15
+  
+  # Optimizer
+  optimizer_type: "Adam"
+  
+  # Checkpointing & Patience
+  early_stopping_patience: 5
+  checkpoint_dir: "checkpoints"
+  
+  # Hardware
+  device: "cuda" # Automatically falls back to cpu if CUDA is not available
+  seed: 42
