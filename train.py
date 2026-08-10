@@ -1,6 +1,7 @@
 import os
 import random
 import yaml
+import logging
 import torch
 import torch.nn as nn
 from utils.vocab import Vocab
@@ -12,39 +13,77 @@ from models.seq2seq import NeuralLaTeXSeq2Seq
 from training.engine import train_one_epoch, evaluate
 from utils.checkpoint import EarlyStopping
 
+def setup_logger(log_dir="runs"):
+    """
+    Sets up a logger that logs messages to both console and a file.
+    """
+    os.makedirs(log_dir, exist_ok=True)
+    log_file = os.path.join(log_dir, "train.log")
+    
+    # Define logging configuration
+    logger = logging.getLogger()
+    logger.setLevel(logging.INFO)
+    
+    # Avoid duplicate handlers if setup multiple times
+    if logger.hasHandlers():
+        logger.handlers.clear()
+        
+    # File handler
+    fh = logging.FileHandler(log_file, encoding="utf-8")
+    fh.setLevel(logging.INFO)
+    
+    # Console handler
+    ch = logging.StreamHandler()
+    ch.setLevel(logging.INFO)
+    
+    # Formatting
+    formatter = logging.Formatter("%(asctime)s - %(levelname)s - %(message)s")
+    fh.setFormatter(formatter)
+    ch.setFormatter(formatter)
+    
+    logger.addHandler(fh)
+    logger.addHandler(ch)
+    
+    return logger
+
 def main():
-    # 1. Load Hyperparameters Config
+    # 1. Setup Logging system
+    logger = setup_logger()
+    logger.info("Initializing NeuralLaTeX training orchestration...")
+    
+    # 2. Load Config Settings
     config_path = "config.yaml"
     if not os.path.exists(config_path):
+        logger.error(f"Config file not found at {config_path}")
         raise FileNotFoundError(f"Config file not found at {config_path}")
         
     with open(config_path, "r") as f:
         config = yaml.safe_load(f)
         
-    # 2. Set Random Seeds for Reproducibility
+    # 3. Set Random Seeds for Reproducibility
     seed = config["training"].get("seed", 42)
     random.seed(seed)
     torch.manual_seed(seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
         
-    # 3. Setup Hardware Device
+    # 4. Setup Device
     device = torch.device(config["training"].get("device", "cuda") if torch.cuda.is_available() else "cpu")
-    print(f"Executing training on device: {device}")
+    logger.info(f"Executing training on hardware device: {device}")
     
-    # 4. Ingest Vocabulary mapping
+    # 5. Ingest Vocabulary mapping
     vocab_path = config["data"]["vocab_path"]
     vocab = Vocab()
     vocab.load(vocab_path)
-    print(f"Loaded LaTeX vocabulary: {len(vocab)} unique tokens.")
+    logger.info(f"Loaded LaTeX vocabulary containing {len(vocab)} unique tokens.")
     
-    # 5. Initialize DataLoaders
-    print("Loading datasets...")
+    # 6. Initialize DataLoaders
+    logger.info("Loading train and validation datasets...")
     train_loader = get_dataloader("train", config, vocab, shuffle=True)
     val_loader = get_dataloader("val", config, vocab, shuffle=False)
-    print(f"Data ingestion complete. Train batches: {len(train_loader)}, Val batches: {len(val_loader)}")
+    logger.info(f"Data ingestion complete. Train batches: {len(train_loader)}, Val batches: {len(val_loader)}")
     
-    # 6. Instantiate Neural Network Architecture
+    # 7. Instantiate Neural Network Architecture
     encoder_channels = config["model"]["encoder_channels"]
     pos_enc_dim = config["model"]["pos_enc_dim"]
     emb_dim = config["model"]["emb_dim"]
@@ -64,26 +103,26 @@ def main():
     ).to(device)
     
     model = NeuralLaTeXSeq2Seq(encoder, pos_encoding, decoder).to(device)
-    print(f"NeuralLaTeX sequence-to-sequence model compiled.")
+    logger.info("NeuralLaTeX sequence-to-sequence model compiled successfully.")
     
-    # 7. Optimizer & Criterion Loss Setup
+    # 8. Optimizer & Criterion Loss Setup
     learning_rate = config["training"].get("learning_rate", 0.001)
     weight_decay = config["training"].get("weight_decay", 0.0)
     optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate, weight_decay=weight_decay)
     
     criterion = nn.CrossEntropyLoss(ignore_index=vocab.PAD_IDX)
     
-    # 8. Setup Checkpoint Monitor & EarlyStopping rules
+    # 9. Setup Checkpoint Monitor & EarlyStopping rules
     patience = config["training"].get("early_stopping_patience", 5)
     checkpoint_dir = config["training"].get("checkpoint_dir", "checkpoints")
     early_stopping = EarlyStopping(patience=patience, checkpoint_dir=checkpoint_dir)
     
-    # 9. Main Epoch Training Loop
+    # 10. Main Epoch Training Loop
     epochs = config["training"].get("epochs", 15)
-    print(f"Starting training loop for {epochs} epochs...")
+    logger.info(f"Starting training loop for {epochs} epochs...")
     
     for epoch in range(1, epochs + 1):
-        print(f"\n--- Epoch {epoch}/{epochs} ---")
+        logger.info(f"--- Epoch {epoch}/{epochs} ---")
         
         # Train one epoch
         train_loss = train_one_epoch(
@@ -96,23 +135,31 @@ def main():
             teacher_forcing_ratio=1.0  # Full teacher forcing during initial base training
         )
         
-        # Evaluate validation loss
-        val_loss = evaluate(
+        # Evaluate validation loss and accuracy metrics
+        val_loss, metrics = evaluate(
             model=model,
             dataloader=val_loader,
             criterion=criterion,
-            device=device
+            device=device,
+            vocab=vocab
         )
         
-        print(f"Epoch {epoch} finished: Train Loss = {train_loss:.4f} | Val Loss = {val_loss:.4f}")
+        # Structured log output
+        logger.info(
+            f"Epoch {epoch} Metrics: "
+            f"Train Loss = {train_loss:.4f} | "
+            f"Val Loss = {val_loss:.4f} | "
+            f"Val Exact Match = {metrics['exact_match']:.4f} | "
+            f"Val WER = {metrics['wer']:.4f}"
+        )
         
         # Check early stopping / save best model state
         early_stop = early_stopping(val_loss, model, optimizer, epoch)
         if early_stop:
-            print("Early stopping triggered. Terminating training.")
+            logger.info("Early stopping triggered. Terminating training loop.")
             break
             
-    print("NeuralLaTeX training process completed.")
+    logger.info("NeuralLaTeX training process completed successfully.")
 
 if __name__ == "__main__":
     main()

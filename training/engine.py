@@ -1,6 +1,7 @@
 import torch
 import torch.nn as nn
 from tqdm import tqdm
+from utils.metrics import calculate_batch_metrics
 
 def train_one_epoch(model, dataloader, optimizer, criterion, device, clip_grad=2.0, teacher_forcing_ratio=1.0):
     """
@@ -61,21 +62,26 @@ def train_one_epoch(model, dataloader, optimizer, criterion, device, clip_grad=2
     epoch_loss = running_loss / len(dataloader)
     return epoch_loss
 
-def evaluate(model, dataloader, criterion, device):
+def evaluate(model, dataloader, criterion, device, vocab):
     """
-    Evaluates the model over the validation dataset to compute validation loss.
+    Evaluates the model over the validation dataset to compute validation loss
+    and accuracy metrics (Exact Match and Word Error Rate).
     
     Args:
         model (nn.Module): The Seq2Seq model.
         dataloader (DataLoader): Validation data loader.
         criterion (Loss): CrossEntropyLoss module with ignore_index configured.
         device (torch.device): Device to run evaluation on.
+        vocab (Vocab): Vocabulary instance to decode tokens.
         
     Returns:
-        float: Average validation loss.
+        tuple: (average_validation_loss, metrics_dictionary)
     """
     model.eval()
     running_loss = 0.0
+    
+    pred_strs = []
+    ref_strs = []
     
     # Progress bar for validation batches
     pbar = tqdm(dataloader, desc="Evaluating")
@@ -85,18 +91,31 @@ def evaluate(model, dataloader, criterion, device):
             images = images.to(device)
             targets = targets.to(device)
             
-            # During loss evaluation, we use teacher forcing (ratio = 1.0)
-            # to calculate token-level CrossEntropy loss against the target sequence.
+            # 1. Compute validation loss (using teacher forcing)
             outputs = model(images, targets, teacher_forcing_ratio=1.0)
-            
-            # Reshape tensors for cross entropy loss
             output_logits = outputs[:, 1:].reshape(-1, outputs.size(-1))
             target_indices = targets[:, 1:].reshape(-1)
-            
             loss = criterion(output_logits, target_indices)
-            
             running_loss += loss.item()
+            
+            # 2. Compute evaluation predictions (autoregressive)
+            predictions, _ = model.predict(
+                images,
+                max_len=targets.size(1),
+                sos_idx=vocab.SOS_IDX,
+                eos_idx=vocab.EOS_IDX
+            )
+            
+            # Convert token indices to strings for metric computation
+            for pred, ref in zip(predictions, targets):
+                pred_strs.append(vocab.decode(pred))
+                ref_strs.append(vocab.decode(ref))
+                
             pbar.set_postfix(loss=loss.item())
             
     val_loss = running_loss / len(dataloader)
-    return val_loss
+    
+    # Calculate WER and Exact Match Accuracy
+    metrics = calculate_batch_metrics(pred_strs, ref_strs)
+    
+    return val_loss, metrics
