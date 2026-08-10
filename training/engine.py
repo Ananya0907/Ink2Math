@@ -60,3 +60,43 @@ def train_one_epoch(model, dataloader, optimizer, criterion, device, clip_grad=2
         
     epoch_loss = running_loss / len(dataloader)
     return epoch_loss
+
+def evaluate(model, dataloader, criterion, device):
+    """
+    Evaluates the model over the validation dataset to compute validation loss.
+    
+    Args:
+        model (nn.Module): The Seq2Seq model.
+        dataloader (DataLoader): Validation data loader.
+        criterion (Loss): CrossEntropyLoss module with ignore_index configured.
+        device (torch.device): Device to run evaluation on.
+        
+    Returns:
+        float: Average validation loss.
+    """
+    model.eval()
+    running_loss = 0.0
+    
+    # Progress bar for validation batches
+    pbar = tqdm(dataloader, desc="Evaluating")
+    
+    with torch.no_grad():
+        for images, targets in pbar:
+            images = images.to(device)
+            targets = targets.to(device)
+            
+            # During loss evaluation, we use teacher forcing (ratio = 1.0)
+            # to calculate token-level CrossEntropy loss against the target sequence.
+            outputs = model(images, targets, teacher_forcing_ratio=1.0)
+            
+            # Reshape tensors for cross entropy loss
+            output_logits = outputs[:, 1:].reshape(-1, outputs.size(-1))
+            target_indices = targets[:, 1:].reshape(-1)
+            
+            loss = criterion(output_logits, target_indices)
+            
+            running_loss += loss.item()
+            pbar.set_postfix(loss=loss.item())
+            
+    val_loss = running_loss / len(dataloader)
+    return val_loss
