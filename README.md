@@ -60,6 +60,7 @@ The project follows a modular structure to separate data pipelines, model archit
 
 ```
 NeuralLaTeX/
+├── api/               # FastAPI Server and Routing definitions
 ├── data/              # PyTorch Dataset and Custom Collate DataLoader
 ├── models/            # Neural Network architectures (Encoder, Attention, Decoder)
 ├── training/          # Training loop, evaluation step, validation scripts
@@ -67,5 +68,73 @@ NeuralLaTeX/
 ├── config.yaml        # Training and model hyperparameter configuration
 ├── train.py           # Orchestrates training pipeline
 ├── inference.py       # Inference script for a single image
+├── requirements.txt   # Package dependencies specifications
+├── Dockerfile         # Docker container blueprint configuration
 └── README.md          # Project design documentation (this file)
 ```
+
+---
+
+## 4. REST API Documentation
+
+NeuralLaTeX provides a web REST API interface built with FastAPI for remote transcription integration.
+
+### Run the API Server Locally
+Install the required packages and launch the server using Uvicorn:
+```bash
+pip install -r requirements.txt
+uvicorn api.main:app --reload
+```
+By default, the server will bind to `http://127.0.0.1:8000`. You can inspect the interactive OpenAPI/Swagger user interface at:
+`http://127.0.0.1:8000/docs`
+
+### API Endpoints
+
+#### A. Service Health Check
+* **Method**: `GET`
+* **Path**: `/`
+* **Response**:
+  ```json
+  {
+    "status": "healthy",
+    "app": "NeuralLaTeX API",
+    "device": "cpu"
+  }
+  ```
+
+#### B. Equation Transcription
+* **Method**: `POST`
+* **Path**: `/predict`
+* **Content-Type**: `multipart/form-data`
+* **Parameters**:
+  * `file`: (UploadFile, binary) - The grayscale image of the handwritten equation.
+* **cURL Call Example**:
+  ```bash
+  curl -X POST "http://127.0.0.1:8000/predict" \
+       -H "accept: application/json" \
+       -H "Content-Type: multipart/form-data" \
+       -F "file=@data/raw/val_images/val_0000.png"
+  ```
+* **Response Output**:
+  ```json
+  {
+    "latex": "a ^ 2 - b ^ 2 = ( a - b )"
+  }
+  ```
+
+---
+
+## 5. Docker Container Deployment
+
+### Build the Docker Image
+Compile a lightweight, CPU-optimized Docker container using the provided config:
+```bash
+docker build -t neurallatex:latest .
+```
+
+### Run the Container
+Spin up the REST server mapping container port 8000 to local port 8000:
+```bash
+docker run -p 8000:8000 neurallatex:latest
+```
+Once active, the REST endpoint is accessible at `http://localhost:8000/predict`.
