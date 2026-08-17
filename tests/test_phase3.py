@@ -78,11 +78,12 @@ def run_phase3_test():
     
     # 6. Test evaluate
     print("\nTesting validation step (evaluate)...")
-    val_loss = evaluate(
+    val_loss, val_metrics = evaluate(
         model=model,
         dataloader=val_loader,
         criterion=criterion,
-        device=device
+        device=device,
+        vocab=vocab
     )
     print(f"Validation loss: {val_loss:.4f}")
     
