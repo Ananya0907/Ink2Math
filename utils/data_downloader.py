@@ -127,4 +127,4 @@ def scaffold_dummy_dataset(base_dir="data", num_train=100, num_val=20):
     logger.info("Dummy CROHME dataset scaffolding completed successfully.")
 
 if __name__ == "__main__":
-    scaffold_dummy_dataset()
+    scaffold_dummy_dataset(num_train=400, num_val=80)

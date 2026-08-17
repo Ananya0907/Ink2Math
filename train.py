@@ -124,6 +124,10 @@ def main():
     for epoch in range(1, epochs + 1):
         logger.info(f"--- Epoch {epoch}/{epochs} ---")
         
+        # Decay teacher forcing ratio from 1.0 down to 0.5 over epochs
+        tf_ratio = max(0.5, 1.0 - (epoch - 1) * 0.05)
+        logger.info(f"Using teacher forcing ratio: {tf_ratio:.2f}")
+        
         # Train one epoch
         train_loss = train_one_epoch(
             model=model,
@@ -132,7 +136,7 @@ def main():
             criterion=criterion,
             device=device,
             clip_grad=2.0,
-            teacher_forcing_ratio=1.0  # Full teacher forcing during initial base training
+            teacher_forcing_ratio=tf_ratio
         )
         
         # Evaluate validation loss and accuracy metrics
